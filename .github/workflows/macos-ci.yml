@@ -37,7 +37,7 @@ jobs:
 
   xcode-inspection:
     name: Xcode environment inspection
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
 
     steps:
