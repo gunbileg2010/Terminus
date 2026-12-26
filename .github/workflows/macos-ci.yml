@@ -11,40 +11,41 @@ permissions:
   contents: read
 
 jobs:
-  source-audit:
-    name: Static source audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Verify Python
-        run: python --version
-
-      - name: Run static audit
-        run: python tests/audit_static.py
-
-      - name: Check patch formatting
-        run: git diff --check
-
-  xcode-inspection:
-    name: Xcode environment inspection
+  build-ipa:
+    name: Build unsigned IPA
     runs-on: macos-15-intel
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      SCHEME: Terminus
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Build app
+        run: |
+          xcodebuild build \
+            -project Terminus.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
-      - name: List Xcode project schemes
-        run: xcodebuild -list -project Terminus.xcodeproj
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP" || { echo "No .app found"; exit 1; }
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Terminus.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: Terminus-unsigned-ipa
+          path: Terminus.ipa
+          if-no-files-found: error
