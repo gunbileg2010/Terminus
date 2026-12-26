@@ -17,6 +17,13 @@ static NSString *SystemValue(const char *name)
     return [NSString stringWithUTF8String:data.bytes] ?: @"?";
 }
 
+// This device identifier has no validated Terminus profile in this checkout.
+// Keep the guard metadata-only and run it before any KRW initialization.
+static BOOL IsUnvalidatedTarget(void)
+{
+    return [SystemValue("hw.machine") isEqualToString:@"iPhone18,2"];
+}
+
 @interface TerminusViewController : UIViewController
 @property(nonatomic) UITextView *output;
 @property(nonatomic) UIButton *runButton;
@@ -30,9 +37,14 @@ static NSString *SystemValue(const char *name)
 
 - (NSString *)headerText
 {
+    NSString *machine = SystemValue("hw.machine");
+    NSString *build = SystemValue("kern.osversion");
+    NSString *message = IsUnvalidatedTarget()
+        ? @"NOT VALIDATED: Initialization is blocked."
+        : @"Tap RUN TESTS to initialize and verify kernel I/O.";
+
     return [NSString stringWithFormat:
-        @"Terminus\n%@ / %@\n\nTap RUN TESTS to initialize and verify kernel I/O.\n",
-        SystemValue("hw.machine"), SystemValue("kern.osversion")];
+        @"Terminus\n%@ / %@\n\n%@\n", machine, build, message];
 }
 
 - (void)viewDidLoad
@@ -60,6 +72,11 @@ static NSString *SystemValue(const char *name)
     [self.runButton setTitle:@"RUN TESTS" forState:UIControlStateNormal];
     [self.runButton addTarget:self action:@selector(run)
              forControlEvents:UIControlEventTouchUpInside];
+    if (IsUnvalidatedTarget()) {
+        self.runButton.enabled = NO;
+        [self.runButton setTitle:@"NOT VALIDATED"
+                        forState:UIControlStateNormal];
+    }
 
     [self.view addSubview:self.output];
     [self.view addSubview:self.runButton];
@@ -152,6 +169,18 @@ static NSString *SystemValue(const char *name)
 - (void)run
 {
     if (self.running) return;
+    if (IsUnvalidatedTarget()) {
+        NSString *machine = SystemValue("hw.machine");
+        NSString *build = SystemValue("kern.osversion");
+
+        self.runButton.enabled = NO;
+        [self.runButton setTitle:@"NOT VALIDATED"
+                        forState:UIControlStateNormal];
+        [self appendNow:[NSString stringWithFormat:
+            @"BLOCKED: %@ / %@ has no validated profile. Initialization was not started.",
+            machine, build]];
+        return;
+    }
     self.running = YES;
     self.runButton.enabled = NO;
     self.output.text = self.headerText;
